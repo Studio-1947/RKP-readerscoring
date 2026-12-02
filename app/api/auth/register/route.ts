@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/server/supabase";
-import { createClient } from "@supabase/supabase-js";
+import { bridgeSupabaseSession } from "@/lib/server/auth-bridge";
 
 const BASE_URL = "https://backend.rajkamalprakashan.com/api/v1/auth";
 
@@ -15,16 +14,12 @@ export async function POST(request: Request) {
 
     const data = await res.json().catch(() => ({}));
 
-    if (res.ok && body.email && body.password) {
-      const admin = createAdminClient();
-      const createRes = await admin.auth.admin.createUser({ email: body.email, password: body.password, email_confirm: true });
-      if (!createRes.error) {
-         const sbClient = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
-         const sbRes = await sbClient.auth.signInWithPassword({ email: body.email, password: body.password });
-         if (sbRes.data?.session) {
-            data.supabaseSession = sbRes.data.session;
-         }
+    if (res.ok) {
+      const session = await bridgeSupabaseSession(body, typeof body.password === "string" ? body.password : "");
+      if (!session) {
+        return NextResponse.json({ message: "Your Rajkamal account was created, but your reading session could not be started. Please sign in." }, { status: 503 });
       }
+      data.supabaseSession = session;
     }
 
     const response = NextResponse.json(data, { status: res.status });
@@ -34,6 +29,7 @@ export async function POST(request: Request) {
     }
     return response;
   } catch (error) {
+    console.error("auth/register failed", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

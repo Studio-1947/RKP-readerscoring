@@ -110,21 +110,26 @@ export function AuthControls({ hindi, onAuthenticated, onProfile }: Props) {
           body: JSON.stringify({ email, password, firstName, lastName, phone })
         });
         result = await res.json();
-        if (!res.ok && !result.message?.toLowerCase().includes("already exist")) {
-           throw new Error(result.message || result.error || "Registration failed on Rajkamal backend.");
+        if (!res.ok && result.message?.toLowerCase().includes("already exist")) {
+          setMode("signin");
+          throw new Error(hindi ? "यह खाता पहले से मौजूद है। कृपया साइन इन करें।" : "This account already exists. Please sign in.");
         }
+        if (!res.ok) throw new Error(result.message || result.error || "Registration failed on Rajkamal backend.");
       }
-      
+
+      // The server only returns success with a Supabase session; without one the reader would look signed in but nothing would be saved.
+      if (!result?.supabaseSession) {
+        throw new Error(hindi ? "साइन इन पूरा नहीं हो सका। कृपया फिर से कोशिश करें।" : "Sign-in could not be completed. Please try again.");
+      }
+
       const token = result?.token || result?.accessToken || result?.data?.token || result?.data?.accessToken;
       if (token && typeof window !== "undefined") {
         localStorage.setItem("rkp-token", token);
       }
-      
+
       // Magic Sync: Set the Supabase session passed from the secure proxy
-      if (result?.supabaseSession) {
-         await supabase.auth.setSession(result.supabaseSession);
-      }
-      
+      await supabase.auth.setSession(result.supabaseSession);
+
       const sessionData = await supabase.auth.getSession().catch(() => null);
       if (sessionData?.data?.session?.access_token) {
         await fetch("/api/profile/bootstrap", { method: "POST", headers: { Authorization: `Bearer ${sessionData.data.session.access_token}` } });
