@@ -27,13 +27,14 @@ function createPublicClient() {
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 
+// Look up by the auth user's own email, which Supabase keeps unique.
+// reader_profiles.email is not usable: anonymous readers type any email into
+// their profile, so several profiles (including anonymous users) can share one.
 async function findAuthUserId(admin: SupabaseClient, email: string): Promise<string | null> {
-  const { data: profile } = await admin.from("reader_profiles").select("id").ilike("email", email.replace(/[\\%_]/g, "\\$&")).limit(1).maybeSingle();
-  if (profile?.id) return profile.id as string;
   for (let page = 1; page <= 50; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
     if (error) return null;
-    const match = data.users.find((user) => user.email?.toLowerCase() === email);
+    const match = data.users.find((user) => !user.is_anonymous && user.email?.toLowerCase() === email);
     if (match) return match.id;
     if (data.users.length < 200) return null;
   }
