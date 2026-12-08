@@ -4,6 +4,16 @@ const clean = (value: unknown, limit = 5000) => typeof value === "string" ? valu
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 const status = (value: unknown) => value === "published" ? "published" : "draft";
 
+export async function GET(request: Request) {
+  const auth = await requireAdmin(request);
+  if (!auth) return Response.json({ error: "Admin access is required." }, { status: 403 });
+  const id = new URL(request.url).searchParams.get("passageId");
+  const query = auth.admin.from("reader_passages").select("id,title,sequence,difficulty_editorial,lines,reference_text,word_count_whitespace,status,updated_at");
+  const { data, error } = id ? await query.eq("id", id).maybeSingle() : await query.order("updated_at", { ascending: false }).limit(100);
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  return Response.json(id ? { passage: data } : { passages: data ?? [] });
+}
+
 function passageRecord(value: Record<string, unknown>, defaultStatus: unknown, index: number) {
   const title = clean(value.title, 160);
   const suppliedLines = Array.isArray(value.lines) ? value.lines.map((line) => clean(line, 2000)).filter(Boolean) : [];
@@ -74,4 +84,27 @@ export async function POST(request: Request) {
   const source = body.data && typeof body.data === "object" ? body.data as Record<string, unknown> : body;
   const result = await insertQuiz(auth, source, body.status);
   return result.error ? Response.json(result, { status: 400 }) : Response.json({ ok: true, imported: 1, id: result.id });
+}
+
+export async function PATCH(request: Request) {
+  const auth = await requireAdmin(request);
+  if (!auth) return Response.json({ error: "Admin access is required." }, { status: 403 });
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || body.kind !== "passage" || typeof body.id !== "string") return Response.json({ error: "A passage ID is required." }, { status: 400 });
+  const row = passageRecord({ ...body, id: body.id }, body.status, 0);
+  if (!row) return Response.json({ error: "A title and passage text are required." }, { status: 400 });
+  const { error } = await auth.admin.from("reader_passages").update({ ...row, updated_at: new Date().toISOString() }).eq("id", row.id);
+  return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ ok: true, id: row.id });
+}
+
+export async function DELETE(request: Request) {
+  const auth = await requireAdmin(request);
+  if (!auth) return Response.json({ error: "Admin access is required." }, { status: 403 });
+  const body = await request.json().catch(() => null) as { kind?: unknown; id?: unknown; archive?: unknown } | null;
+  if (!body || body.kind !== "passage" || typeof body.id !== "string") return Response.json({ error: "A passage ID is required." }, { status: 400 });
+  const query = body.archive === true
+    ? auth.admin.from("reader_passages").update({ status: "archived", updated_at: new Date().toISOString() }).eq("id", body.id)
+    : auth.admin.from("reader_passages").delete().eq("id", body.id);
+  const { error } = await query;
+  return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ ok: true });
 }
