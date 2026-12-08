@@ -1,4 +1,5 @@
 import { quizId, quizQuestions, quizTitle } from "@/lib/quiz-data";
+import { isScheduledLive } from "@/lib/server/content-records";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { allowRateLimit } from "@/lib/server/security";
 import { requireUser } from "@/lib/server/supabase";
@@ -28,7 +29,8 @@ export async function POST(request: Request) {
     const dailyLimitReached = await hasReachedDailyQuizLimit(auth.admin, auth.user.id);
     if (dailyLimitReached === null) return Response.json({ error: "Unable to validate quiz attempts." }, { status: 500 });
     if (dailyLimitReached) return Response.json({ error: "The daily quiz limit has been reached." }, { status: 429 });
-    const { data: quiz } = await auth.admin.from("admin_quizzes").select("id,title_hi").eq("id", body.quizId).eq("status", "published").maybeSingle();
+    const { data: quizRow } = await auth.admin.from("admin_quizzes").select("id,title_hi,publish_at,unpublish_at").eq("id", body.quizId).eq("status", "published").maybeSingle();
+    const quiz = quizRow && isScheduledLive(quizRow) ? quizRow : null;
     const ids = Object.keys(answers);
     const { data: questions } = quiz && ids.length ? await auth.admin.from("admin_quiz_questions").select("id,correct_index,options").eq("quiz_id", quiz.id).in("id", ids) : { data: null };
     if (!quiz || !questions || ids.length !== QUESTIONS_PER_ATTEMPT || questions.length !== QUESTIONS_PER_ATTEMPT || questions.some((question) => !Number.isInteger(answers[question.id]) || (answers[question.id] as number) < 0 || (answers[question.id] as number) >= (Array.isArray(question.options) ? question.options.length : 0))) return Response.json({ error: "Submit exactly eight valid answers." }, { status: 400 });

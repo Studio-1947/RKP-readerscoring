@@ -1,5 +1,6 @@
 import library from "@/Hindi_Literary_100_Samples.json";
 import { scoreReading } from "@/lib/scoring";
+import { isScheduledLive } from "@/lib/server/content-records";
 import { allowRateLimit, verifyTranscriptionProof } from "@/lib/server/security";
 import { requireUser } from "@/lib/server/supabase";
 
@@ -11,8 +12,8 @@ export async function POST(request: Request) {
   const passageId = typeof body?.passageId === "string" ? body.passageId : "";
   let passage: { id: string; sequence: number; title: string; reference_text: string } | undefined = library.samples.find((item) => item.id === passageId);
   if (!passage && passageId) {
-    const { data } = await auth.admin.from("reader_passages").select("id,sequence,title,reference_text").eq("id", passageId).eq("status", "published").maybeSingle();
-    if (data) passage = data;
+    const { data } = await auth.admin.from("reader_passages").select("id,sequence,title,reference_text,publish_at,unpublish_at").eq("id", passageId).eq("status", "published").maybeSingle();
+    if (data && isScheduledLive(data)) passage = data;
   }
   const proofId = verifyTranscriptionProof(body?.proof);
   const durationSeconds = Number(body?.durationSeconds);
