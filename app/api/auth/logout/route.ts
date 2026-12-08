@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/server/supabase";
 const BASE_URL = "https://backend.rajkamalprakashan.com/api/v1/auth";
 
 export async function POST(request: Request) {
-  if (!allowRateLimit(request, "auth-logout", 30, 60 * 1000)) {
+  if (!await allowRateLimit(request, "auth-logout", 30, 60 * 1000)) {
     return Response.json({ error: "Too many logout requests." }, { status: 429 });
   }
 

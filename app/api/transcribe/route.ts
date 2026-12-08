@@ -1,4 +1,5 @@
 import { allowRateLimit, issueTranscriptionProof } from "@/lib/server/security";
+import { requireUser } from "@/lib/server/supabase";
 
 const SPEECHMATICS_BASE_URL = "https://asr.api.speechmatics.com/v2";
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
@@ -108,13 +109,15 @@ async function transcribeWithSpeechmatics(input: AudioInput, apiKey: string) {
 }
 
 export async function POST(request: Request) {
-  if (!allowRateLimit(request, "transcribe", 8, 60 * 60 * 1_000)) {
+  if (!await allowRateLimit(request, "transcribe", 8, 60 * 60 * 1_000)) {
     return Response.json({ error: "Too many transcription requests. Please try again later." }, { status: 429, headers: { "Retry-After": "3600" } });
   }
   const speechmaticsKey = process.env.SPEECHMATICS_API_KEY?.trim();
   if (!speechmaticsKey || !process.env.TRANSCRIPTION_PROOF_SECRET) {
     return Response.json({ error: "Transcription service is not configured." }, { status: 503 });
   }
+  const auth = await requireUser(request).catch(() => null);
+  if (!auth) return Response.json({ error: "A reader session is required." }, { status: 401 });
 
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (contentLength > MAX_AUDIO_BYTES + 64_000) {
@@ -122,10 +125,13 @@ export async function POST(request: Request) {
   }
 
   let audio: File;
+  let passageId = "";
   try {
     const body = await request.formData();
     const candidate = body.get("audio");
+    passageId = typeof body.get("passageId") === "string" ? String(body.get("passageId")) : "";
     if (!(candidate instanceof File)) throw new Error("Audio file is missing.");
+    if (!passageId || passageId.length > 160) throw new Error("Passage is missing.");
     audio = candidate;
   } catch {
     return Response.json({ error: "A valid audio recording is required." }, { status: 400 });
@@ -156,7 +162,9 @@ export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
   try {
     const text = await transcribeWithSpeechmatics(input, speechmaticsKey);
-    return Response.json({ text, source: "speechmatics", proof: issueTranscriptionProof(text) });
+    const { data: proof, error } = await auth.admin.from("transcription_proofs").insert({ reader_id: auth.user.id, passage_id: passageId, transcript: text, expires_at: new Date(Date.now() + 10 * 60 * 1_000).toISOString() }).select("id").single();
+    if (error || !proof) throw new Error("Unable to secure transcription proof.");
+    return Response.json({ text, source: "speechmatics", proof: issueTranscriptionProof(proof.id) });
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : String(caught);
     const noSpeech = message === "No speech was recognized.";
