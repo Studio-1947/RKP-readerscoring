@@ -26,7 +26,7 @@ function validDetails(value: Details, userId: string) {
 }
 
 export async function POST(request: Request) {
-  if (!allowRateLimit(request, "profile-save", 20, 60 * 60 * 1_000)) return Response.json({ error: "Too many profile updates." }, { status: 429 });
+  if (!await allowRateLimit(request, "profile-save", 20, 60 * 60 * 1_000)) return Response.json({ error: "Too many profile updates." }, { status: 429 });
   const auth = await requireUser(request).catch(() => null);
   if (!auth) return Response.json({ error: "A reader session is required." }, { status: 401 });
   const body = await request.json().catch(() => null) as Details | null;

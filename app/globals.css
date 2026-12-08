@@ -14,7 +14,7 @@ body {
   margin: 0;
   color: var(--ink);
   background: var(--paper);
-  font-family: var(--font-google-sans), "Google Sans", "Noto Sans Devanagari", "Nirmala UI", Arial, sans-serif;
+  font-family: "Noto Sans Devanagari", "Nirmala UI", Arial, sans-serif;
 }
 
 html.dark { color-scheme: dark; --ink: #f4e9e8; --paper: #171113; --raj-dark: #ffb8c0; }
@@ -76,7 +76,7 @@ html.dark .view-heading h1 {
   color: #ffffff !important;
 }
 
-.serif, .font-mono { font-family: var(--font-google-sans), "Google Sans", "Noto Sans Devanagari", "Nirmala UI", Arial, sans-serif; }
+.serif, .font-mono { font-family: "Noto Sans Devanagari", "Nirmala UI", Arial, sans-serif; }
 button, input, textarea, select { font: inherit; }
 .admin-input { display:block; width:100%; margin-top:.4rem; border:1px solid #d6d3d1; border-radius:.65rem; background:#fff; padding:.7rem .8rem; color:#1c1917; font-size:.9rem; font-weight:400; outline:none; }
 .admin-input:focus { border-color:#b42332; box-shadow:0 0 0 3px rgba(180,35,50,.12); }

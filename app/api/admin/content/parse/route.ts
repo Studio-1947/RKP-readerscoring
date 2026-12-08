@@ -1,6 +1,8 @@
 import { requireAdmin } from "@/lib/server/admin";
 import mammoth from "mammoth";
 
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
 export async function POST(request: Request) {
   const auth = await requireAdmin(request);
   if (!auth) return Response.json({ error: "Admin access is required." }, { status: 403 });
@@ -9,6 +11,7 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     if (!file) return Response.json({ error: "No file uploaded." }, { status: 400 });
+    if (!file.size || file.size > MAX_UPLOAD_BYTES) return Response.json({ error: "Files must be between 1 byte and 5 MB." }, { status: 413 });
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const name = file.name.toLowerCase();

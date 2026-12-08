@@ -2,11 +2,11 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Check, Download, Info, RotateCcw, Share2, X } from "lucide-react";
-import { quizQuestions } from "@/lib/quiz-data";
 import { loadSavedReaderDetails, saveQuizAttempt, type ReaderDetails } from "@/lib/reader-storage";
 import { downloadScoreCard } from "@/lib/score-card";
 
 type Stage = "answering" | "profile" | "result";
+type QuizQuestion = { id: string; question: { hi: string; en: string }; options: Array<{ hi: string; en: string }>; correctIndex: number };
 
 const emptyDetails: ReaderDetails = { name: "", age: "", phone: "", email: "", place: "", leaderboardOptIn: true };
 
@@ -32,7 +32,7 @@ function getReaderHandle(details: ReaderDetails) {
 }
 
 export function QuizTab({ hindi }: { hindi: boolean }) {
-  const [questionBank, setQuestionBank] = useState(quizQuestions);
+  const [questionBank, setQuestionBank] = useState<QuizQuestion[]>([]);
   const [activeQuizId, setActiveQuizId] = useState<string | undefined>();
   const [limitReached, setLimitReached] = useState(false);
   const [questions, setQuestions] = useState<typeof questionBank>([]);
@@ -52,24 +52,11 @@ export function QuizTab({ hindi }: { hindi: boolean }) {
   const [remainingAttempts, setRemainingAttempts] = useState(3);
 
   useEffect(() => {
-    // Check daily limits
-    const today = new Date().toLocaleDateString();
-    const attemptsKey = `quiz_attempts_${today}`;
-    const attemptsToday = parseInt(localStorage.getItem(attemptsKey) || "0", 10);
-    
-    if (attemptsToday >= 3) {
-      setLimitReached(true);
-      setRemainingAttempts(0);
-      return;
-    }
-    
-    setRemainingAttempts(3 - attemptsToday);
-
-    void fetch("/api/content/quiz").then((response) => response.ok ? response.json() : null).then((payload: { quiz?: { id: string; questions: Array<{ id: string; question_hi: string; question_en: string; options: string[]; correct_index: number }> } | null } | null) => {
+    void fetch("/api/content/quiz").then((response) => response.ok ? response.json() : null).then((payload: { quiz?: { id: string; questions: Array<{ id: string; question_hi: string; question_en: string; options: string[] }> } | null } | null) => {
       if (!payload?.quiz?.questions?.length) return;
       setActiveQuizId(payload.quiz.id);
       
-      const parsedBank = payload.quiz.questions.map((question) => ({ id: question.id, question: { hi: question.question_hi, en: question.question_en }, options: question.options.map((option) => ({ hi: option, en: option })), correctIndex: question.correct_index }));
+      const parsedBank = payload.quiz.questions.map((question) => ({ id: question.id, question: { hi: question.question_hi, en: question.question_en }, options: question.options.map((option) => ({ hi: option, en: option })), correctIndex: -1 }));
       
       // Filter out seen questions
       let seenIds: string[] = [];
@@ -135,7 +122,9 @@ export function QuizTab({ hindi }: { hindi: boolean }) {
       setDetails(savedDetails);
       setIsSaving(true);
       try {
-        await saveQuizAttempt({ details: savedDetails, answers, quizId: activeQuizId });
+        const result = await saveQuizAttempt({ details: savedDetails, answers, quizId: activeQuizId }) as { correctQuestionIds?: string[] };
+        const correctIds = new Set(result.correctQuestionIds ?? []);
+        setQuestions((current) => current.map((item) => ({ ...item, correctIndex: correctIds.has(item.id) ? answers[item.id] : -1 })));
         setSaved(true);
       } catch {
         setSaveError(hindi ? "स्कोर सेव नहीं हो पाया। यह केवल आपकी स्क्रीन पर दिखाया जा रहा है।" : "We could not save this score. It is only shown on your screen.");
@@ -167,7 +156,9 @@ export function QuizTab({ hindi }: { hindi: boolean }) {
     setIsSaving(true);
     const { correct, score } = computeScore(answers);
     try {
-      await saveQuizAttempt({ details, answers, quizId: activeQuizId });
+      const result = await saveQuizAttempt({ details, answers, quizId: activeQuizId }) as { correctQuestionIds?: string[] };
+      const correctIds = new Set(result.correctQuestionIds ?? []);
+      setQuestions((current) => current.map((item) => ({ ...item, correctIndex: correctIds.has(item.id) ? answers[item.id] : -1 })));
       setSaved(true);
     } catch {
       setSaveError(hindi ? "स्कोर सेव नहीं हो पाया। यह केवल आपकी स्क्रीन पर दिखाया जा रहा है।" : "We could not save this score. It is only shown on your screen.");

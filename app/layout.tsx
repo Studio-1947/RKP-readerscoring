@@ -1,13 +1,5 @@
 import type { Metadata } from "next";
-import { Google_Sans } from "next/font/google";
 import "./globals.css";
-
-const googleSans = Google_Sans({
-  subsets: ["latin", "devanagari"],
-  display: "swap",
-  variable: "--font-google-sans",
-  adjustFontFallback: false,
-});
 
 export const metadata: Metadata = {
   other: { google: "notranslate" },
@@ -17,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="hi" translate="no" className={`${googleSans.variable} notranslate`}>
+    <html lang="hi" translate="no" className="notranslate">
       <body>{children}</body>
     </html>
   );

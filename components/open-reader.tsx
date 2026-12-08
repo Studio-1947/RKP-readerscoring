@@ -479,10 +479,18 @@ export default function OpenReader({ passages: initialPassages }: Props) {
   }
 
   async function transcribeWithSpeechmatics(blob: Blob) {
+    const supabase = createClient();
+    let { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) {
+      const created = await supabase.auth.signInAnonymously();
+      if (created.error || !created.data.session) throw new Error("Unable to start a secure reader session.");
+      sessionData = { session: created.data.session };
+    }
     const body = new FormData();
     const extension = blob.type.includes("wav") ? "wav" : blob.type.includes("mp4") ? "mp4" : blob.type.includes("ogg") ? "ogg" : "webm";
     body.append("audio", blob, `reading.${extension}`);
-    const response = await fetch("/api/transcribe", { method: "POST", body, signal: AbortSignal.timeout(55_000) });
+    body.append("passageId", passage.id);
+    const response = await fetch("/api/transcribe", { method: "POST", body, headers: { Authorization: `Bearer ${sessionData.session.access_token}` }, signal: AbortSignal.timeout(55_000) });
     const payload = await response.json().catch(() => ({ error: "Transcription returned an invalid response." })) as { text?: string; proof?: string; error?: string; code?: string; detail?: string; requestId?: string };
     if (!response.ok || !payload.text || !payload.proof) throw new Error(`${payload.error || "Transcription failed."} [${payload.code || response.status}${payload.detail ? ` : ${payload.detail}` : ""}${payload.requestId ? ` / ${payload.requestId}` : ""}]`);
     return { text: payload.text.trim(), proof: payload.proof };
